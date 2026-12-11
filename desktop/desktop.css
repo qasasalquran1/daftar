@@ -1,3 +1,60 @@
+
+/* ==================== تابلت: 768 – 1099 بكسل ==================== */
+@media (min-width: 768px) and (max-width: 1099px) {
+  html, body { background: #E6EEE9; }
+  .screen {
+    max-width: 940px;
+    margin: 0 auto;
+    background: #F4F7F5;
+    min-height: 100vh;
+    box-shadow: 0 0 0 1px rgba(31,78,61,.07), 0 14px 44px rgba(31,78,61,.10);
+  }
+  .hd { border-radius: 0 0 20px 20px; padding: 16px 22px 18px; }
+  .hd-title { font-size: 1.85rem; }
+  .hd-sub { font-size: .96rem; }
+  .body { padding: 18px 22px 38px; }
+
+  .tbl { font-size: .82rem; }
+  .tbl th { font-size: .74rem; padding: 10px 8px; }
+  .tbl td { padding: 10px 8px; }
+  .tbl .c-name { font-size: .88rem; }
+  .tbl .c-prod { font-size: .76rem; }
+  .tbl .num { font-size: .84rem; }
+  .tbl .num span { font-size: .64rem; }
+  .tbl tbody tr:hover { background: #EFF5F1; }
+
+  .card { border-radius: 16px; padding: 18px; }
+  .due-card .val { font-size: 2.8rem; }
+
+  /* تفاصيل: عمودين */
+  #detailBody { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+  #detailBody > * { margin: 0; }
+  #detailBody > .due-card, #detailBody > .two { grid-column: 1 / -1; }
+
+  /* الفورم */
+  #recordForm { max-width: 760px; margin: 0 auto; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 14px; }
+  .field input, .field select, .field textarea { font-size: .98rem; padding: 12px 14px; }
+  .btn { max-width: 420px; }
+  .btn.big, .btn.danger, .btn.scan { width: 100%; }
+  .btn.big { margin: 16px auto 0; }
+  .btn.danger { margin: 14px auto 0; display: block; }
+
+  /* صفوف الإضافة */
+  .net-add, .add-row { max-width: 540px; }
+  .net-add .btn.done, .add-row .btn.done { min-width: 80px; }
+
+  /* الشبكات: عمودين */
+  #networksList, #clientsList, #itemsList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+
+  /* الفاتورة في نص الشاشة */
+  #screen-invoice .body { display: flex; justify-content: center; padding: 22px; }
+  .paper, #invoicePaper { max-width: 700px; width: 100%; }
+
+  #screen-settings .body { max-width: 680px; margin: 0 auto; }
+  .lock .lock-wrap, .lock .body { max-width: 460px; margin: 0 auto; }
+}
+
 /* دفتر الشغل — تخطيط الكمبيوتر (شاشات 900 بكسل وأكبر) */
 
 @media (min-width: 900px) {
