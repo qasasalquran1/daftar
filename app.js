@@ -367,7 +367,7 @@
     $('#sAddress').value = shop.address || '';
     $('#sSeller').value = shop.seller || '';
     applyShopColor(shop.color);
-    $('#appVersion').textContent = 'الإصدار ' + APP_VERSION;
+    $('#appVersion').textContent = 'دفتر الشغل — نسخة الويب';
   }
   async function saveShop(e) {
     if (e) e.preventDefault();
@@ -1085,28 +1085,18 @@
   };
 
   async function callGemini(g, b64, attempt) {
-    const body = {
-      contents: [{ parts: [{ text: GEMINI_PROMPT }, { inline_data: { mime_type: 'image/jpeg', data: b64 } }] }],
-      generationConfig: { temperature: 0, responseMimeType: 'application/json' }
-    };
-    const url = g.endpoint + g.model + ':generateContent?key=' + encodeURIComponent(g.key);
-    const res = await fetch(url, {
+    const res = await fetch(g.worker, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
+      body: JSON.stringify({ image: b64, mime: 'image/jpeg' })
     });
     if ((res.status === 429 || res.status === 503) && !attempt) {
-      await new Promise((r) => setTimeout(r, 1000));
+      await new Promise((r) => setTimeout(r, 1200));
       return callGemini(g, b64, 1);
     }
     if (!res.ok) throw new Error('http ' + res.status);
-    const data = await res.json();
-    const parts = (((data.candidates || [])[0] || {}).content || {}).parts || [];
-    const text = parts.length ? (parts[0].text || '') : '';
-    const clean = String(text).replace(/```json/gi, '').replace(/```/g, '').trim();
-    let obj;
-    try { obj = JSON.parse(clean); } catch (e) { throw new Error('not-json'); }
-    if (!obj || typeof obj !== 'object') throw new Error('not-json');
+    const obj = await res.json();
+    if (!obj || typeof obj !== 'object' || obj.error) throw new Error('bad-response');
     return obj;
   }
 

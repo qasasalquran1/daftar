@@ -1,12 +1,10 @@
 /*
  * gemini.js — إعداد قراءة الفاتورة بالكاميرا (دفتر الشغل)
- * المفتاح بيتحقن من بيئة البناء زي activation.js. الملف ده مسلَّم بالـplaceholder.
+ * البرنامج بينادي على Cloudflare Worker، والمفتاح محفوظ جوه الـWorker بس.
  */
 window.DAFTAR_GEMINI = {
-  key: 'INJECT_GEMINI_KEY_AT_BUILD_TIME',
-  model: 'gemini-3.5-flash-lite',
-  endpoint: 'https://generativelanguage.googleapis.com/v1beta/models/',
+  worker: 'INJECT_SCAN_WORKER_URL',
   ready: function () {
-    return typeof this.key === 'string' && this.key.length > 0 && this.key.indexOf('INJECT_') !== 0;
+    return typeof this.worker === 'string' && this.worker.length > 8 && this.worker.indexOf('INJECT_') !== 0;
   }
 };
