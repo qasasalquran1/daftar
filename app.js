@@ -30,7 +30,7 @@
   }
 
   /* ---------- storage ---------- */
-  const DB_NAME = 'daftar-shoghl', DB_VER = 1;
+  const DB_NAME = 'daftar-shoghl', DB_VER = 2;
   let db = null;
   function openDB() {
     return new Promise((res, rej) => {
@@ -39,6 +39,7 @@
         const d = r.result;
         if (!d.objectStoreNames.contains('records')) d.createObjectStore('records', { keyPath: 'id' });
         if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta', { keyPath: 'k' });
+        if (!d.objectStoreNames.contains('networks')) d.createObjectStore('networks', { keyPath: 'id' });
       };
       r.onsuccess = () => res(r.result);
       r.onerror = () => rej(r.error);
@@ -47,6 +48,9 @@
   const store = (n, m) => db.transaction(n, m || 'readonly').objectStore(n);
   const reqP = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
   const dbAll = () => reqP(store('records').getAll());
+  const dbNetworks = () => reqP(store('networks').getAll());
+  const dbPutNet = (n) => reqP(store('networks', 'readwrite').put(n));
+  const dbDelNet = (id) => reqP(store('networks', 'readwrite').delete(id));
   const dbPut = (rec) => reqP(store('records', 'readwrite').put(rec));
   const dbDel = (id) => reqP(store('records', 'readwrite').delete(id));
   async function metaGet(k) { const row = await reqP(store('meta').get(k)); return row ? row.v : undefined; }
@@ -56,6 +60,8 @@
   const DEFAULT_SHOP = { name: '', phone: '', address: '', seller: '', note: 'شكراً لتعاملكم معنا', color: '#1F4E3D' };
   let shop = Object.assign({}, DEFAULT_SHOP);
   let records = [];
+  let networks = [];
+  let netQuery = '';
   let editingId = null;
   let detailId = null;
   let invoiceId = null;
@@ -79,7 +85,7 @@
   }
 
   /* ---------- navigation ---------- */
-  const SCREENS = ['ledger', 'detail', 'form', 'invoice', 'settings'];
+  const SCREENS = ['ledger', 'detail', 'form', 'invoice', 'settings', 'networks'];
   let current = 'ledger';
   function show(name) {
     if (SCREENS.indexOf(name) < 0) name = 'ledger';
@@ -87,6 +93,7 @@
     SCREENS.forEach((s) => { const el = $('#screen-' + s); if (el) el.hidden = s !== name; });
     if (name === 'ledger') renderLedger();
     if (name === 'settings') renderSettings();
+    if (name === 'networks') renderNetworks();
     window.scrollTo(0, 0);
   }
 
@@ -512,10 +519,78 @@
     $('#fActivation').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnActivate').click(); });
   }
 
+  /* ---------- networks ---------- */
+  const netName = (n) => String(n && n.name ? n.name : '').trim();
+
+  function networkOpsCount(n) {
+    return records.filter((r) => r.networkId === n.id).length;
+  }
+
+  function renderNetworks() {
+    const q = netQuery.trim().toLowerCase();
+    const list = networks
+      .slice()
+      .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'))
+      .filter((n) => !q || netName(n).toLowerCase().indexOf(q) >= 0);
+
+    $('#networksSub').textContent = networks.length
+      ? (networks.length === 1 ? 'شبكة واحدة' : networks.length === 2 ? 'شبكتين' : networks.length + ' شبكات')
+      : 'لسه مفيش شبكات';
+
+    const wrap = $('#networksList');
+    if (!list.length) {
+      wrap.innerHTML = '<div class="net-card" style="cursor:default"><div class="txt"><div class="nm">' +
+        (networks.length ? 'مفيش نتايج للبحث ده' : 'ضيف أول شبكة من الخانة اللي فوق') +
+        '</div><div class="sub">' + (networks.length ? '' : 'اكتب اسمها واضغط «تم»') + '</div></div></div>';
+      return;
+    }
+    wrap.innerHTML = list.map((n) => {
+      const ops = networkOpsCount(n);
+      return '<div class="net-card" data-id="' + esc(n.id) + '">' +
+        '<div class="ico">ش</div>' +
+        '<div class="txt"><div class="nm">' + esc(netName(n)) + '</div>' +
+        '<div class="sub">' + (ops ? ops + ' عملية' : 'مفيش عمليات') + '</div></div>' +
+        '<button class="del" type="button" data-del="' + esc(n.id) + '">مسح</button>' +
+        '</div>';
+    }).join('');
+    $$('#networksList .del').forEach((b) => b.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      const n = networks.find((x) => x.id === b.dataset.del);
+      if (!n) return;
+      const ops = networkOpsCount(n);
+      if (!confirm('تمسح شبكة «' + netName(n) + '»?' + (ops ? ' فيها ' + ops + ' عملية مش هتتمسح.' : ''))) return;
+      await dbDelNet(n.id);
+      await reload();
+      renderNetworks();
+      toast('تم مسح الشبكة');
+    }));
+  }
+
+  async function addNetwork() {
+    const input = $('#newNetworkName');
+    const name = input.value.trim();
+    if (!name) { input.focus(); return; }
+    if (networks.some((n) => netName(n).toLowerCase() === name.toLowerCase())) {
+      toast('الشبكة دي موجودة بالفعل');
+      return;
+    }
+    const n = { id: 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name, createdAt: Date.now() };
+    await dbPutNet(n);
+    input.value = '';
+    await reload();
+    renderNetworks();
+    toast('تمت إضافة الشبكة');
+  }
+
   /* ---------- wire ---------- */
   function wire() {
     $('#btnNewTop').addEventListener('click', () => { resetForm(); show('form'); });
     $('#btnOpenSettings').addEventListener('click', () => show('settings'));
+    $('#btnOpenNetworks').addEventListener('click', () => show('networks'));
+    $('#btnNetSettings').addEventListener('click', () => show('settings'));
+    $('#networkSearch').addEventListener('input', (e) => { netQuery = e.target.value; renderNetworks(); });
+    $('#btnAddNetwork').addEventListener('click', addNetwork);
+    $('#newNetworkName').addEventListener('keydown', (e) => { if (e.key === 'Enter') addNetwork(); });
     $('#btnCloseSettings').addEventListener('click', () => show('ledger'));
     $('#ledgerSearch').addEventListener('input', (e) => { query = e.target.value; renderLedger(); });
     $$('[data-back]').forEach((b) => b.addEventListener('click', () => show(b.dataset.back)));
@@ -561,6 +636,7 @@
 
   async function reload() {
     records = await dbAll();
+    try { networks = await dbNetworks(); } catch (e) { networks = []; }
     const s = await metaGet('shop');
     if (s) shop = Object.assign({}, DEFAULT_SHOP, s);
     applyShopColor(shop.color);

@@ -261,3 +261,29 @@ h1,h2{margin:0}
   font-size:.88rem;margin-bottom:10px;text-align:right}
 .lock-wa{display:block;margin-top:14px;color:var(--primary-2);font-weight:900;font-size:.95rem;text-decoration:none}
 .lock-foot{color:var(--ink-2);font-size:.76rem;font-weight:700;margin:14px 0 0}
+
+/* ---------- networks ---------- */
+.net-add{display:flex;gap:10px;align-items:center;margin-bottom:14px}
+.net-add input{
+  flex:1;background:#fff;border:1.5px dashed #B9CFC2;border-radius:16px;padding:15px 16px;
+  font-size:1rem;font-weight:800;color:var(--dark);outline:none;
+}
+.net-add input::placeholder{color:#4C8A66;font-weight:900}
+.net-add input:focus{border-style:solid;border-color:var(--primary)}
+.btn.done{width:auto;padding:15px 22px;margin:0;border-radius:16px;font-size:1rem}
+.net-list{display:flex;flex-direction:column;gap:10px}
+.net-card{
+  background:#fff;border:1px solid var(--line);border-radius:16px;padding:15px 16px;
+  display:flex;align-items:center;gap:12px;box-shadow:0 1px 3px rgba(20,40,30,.06);cursor:pointer;
+}
+.net-card .ico{
+  width:40px;height:40px;border-radius:12px;background:#EAF3EE;color:var(--dark);
+  display:grid;place-items:center;flex:0 0 auto;font-weight:900;
+}
+.net-card .txt{flex:1;min-width:0}
+.net-card .nm{font-weight:900;font-size:1.02rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.net-card .sub{font-size:.78rem;color:var(--ink-2);font-weight:700}
+.net-card .del{
+  background:var(--red-soft);border:0;color:var(--red);border-radius:10px;padding:8px 12px;
+  font-weight:900;font-size:.82rem;cursor:pointer;
+}

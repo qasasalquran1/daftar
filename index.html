@@ -49,12 +49,39 @@
   </div>
 </section>
 
+<!-- ==================== الشبكات ==================== -->
+<section class="screen" id="screen-networks" hidden>
+  <header class="hd">
+    <div class="hd-row">
+      <button class="hbtn light" type="button" id="btnNetSettings">إعدادات</button>
+      <button class="hbtn light" type="button" data-back="ledger">محاسبة</button>
+    </div>
+    <h1 class="hd-title">الشبكات</h1>
+    <p class="hd-sub" id="networksSub">—</p>
+    <div class="hd-search">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>
+      <input id="networkSearch" type="search" placeholder="ابحث باسم الشبكة" autocomplete="off">
+    </div>
+  </header>
+  <div class="body">
+    <div class="net-add">
+      <input id="newNetworkName" type="text" placeholder="+ شبكة جديدة" autocomplete="off">
+      <button class="btn done" type="button" id="btnAddNetwork">تم</button>
+    </div>
+    <div id="networksList" class="net-list"></div>
+    <p class="hint">دوس على أي شبكة تعدّلها أو تمسحها.</p>
+  </div>
+</section>
+
 <!-- ==================== جدول المحاسبة ==================== -->
 <section class="screen" id="screen-ledger">
   <header class="hd">
     <div class="hd-row">
       <button class="hbtn light" type="button" id="btnOpenSettings">إعدادات</button>
-      <button class="hbtn primary" type="button" id="btnNewTop">+ عملية جديدة</button>
+      <div class="hd-actions">
+        <button class="hbtn light" type="button" id="btnOpenNetworks">الشبكات</button>
+        <button class="hbtn primary" type="button" id="btnNewTop">+ عملية جديدة</button>
+      </div>
     </div>
     <h1 class="hd-title">جدول محاسبة</h1>
     <p class="hd-sub" id="ledgerSub">—</p>
