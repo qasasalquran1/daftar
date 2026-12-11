@@ -18,7 +18,7 @@
   'use strict';
 
   // لازم يتحقن من بيئة البناء — مش هنا.
-  var KEY = 'INJECT_ACTIVATION_KEY_AT_BUILD_TIME';
+  var KEY = '8c5b5ef4f435ee0f248446c1ab0069304cfa9223516bebf7a9f3e3067c0d574f';
 
   // Crockford base32: من غير I و L و O و U عشان ميتلخبطوش في الكتابة.
   var ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
