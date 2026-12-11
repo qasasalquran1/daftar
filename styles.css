@@ -241,3 +241,23 @@ h1,h2{margin:0}
   .paper{border:1px solid #101B15;box-shadow:none;border-radius:0;padding:6mm 5mm;max-width:none}
   .p-table th{background:#fff !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+
+/* ---------- activation lock ---------- */
+.screen.lock{
+  background:var(--dark);justify-content:center;padding:calc(24px + var(--safe-t)) 16px calc(24px + var(--safe-b));
+}
+.lock-card{background:#fff;border-radius:22px;padding:24px 18px;box-shadow:0 14px 40px rgba(0,0,0,.28);text-align:center}
+.lock-logo{border-radius:18px;margin-bottom:8px}
+.lock-title{font-size:1.45rem;font-weight:900;color:var(--ink)}
+.lock-sub{color:var(--ink-2);font-size:.88rem;font-weight:700;margin:4px 0 16px}
+.dev-box{background:#F1F6F3;border:1.5px dashed #BED3C7;border-radius:16px;padding:14px;margin-bottom:16px}
+.dev-lbl{display:block;font-size:.78rem;color:var(--ink-2);font-weight:800}
+.dev-code{
+  display:block;font-size:1.5rem;font-weight:900;letter-spacing:3px;color:var(--dark);
+  direction:ltr;margin:4px 0 10px;font-variant-numeric:tabular-nums;
+}
+.btn.small{width:auto;padding:10px 18px;font-size:.88rem;margin:0 auto;display:inline-block;border-radius:12px}
+.lock-error{background:var(--red-soft);color:var(--red);border-radius:12px;padding:11px 14px;font-weight:800;
+  font-size:.88rem;margin-bottom:10px;text-align:right}
+.lock-wa{display:block;margin-top:14px;color:var(--primary-2);font-weight:900;font-size:.95rem;text-decoration:none}
+.lock-foot{color:var(--ink-2);font-size:.76rem;font-weight:700;margin:14px 0 0}

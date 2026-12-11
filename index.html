@@ -24,6 +24,31 @@
   <div class="splash-sub">دفترك في جيبك، من غير نت</div>
 </div>
 
+<!-- ==================== شاشة التفعيل ==================== -->
+<section class="screen lock" id="screen-lock" hidden>
+  <div class="lock-card">
+    <img src="./icon-192.png" width="72" height="72" alt="" class="lock-logo">
+    <h1 class="lock-title">تفعيل البرنامج</h1>
+    <p class="lock-sub">ابعت كود الجهاز على واتساب، وهيوصلك كود التفعيل.</p>
+
+    <div class="dev-box">
+      <span class="dev-lbl">كود الجهاز</span>
+      <strong class="dev-code" id="deviceCode">—</strong>
+      <button class="btn soft small" type="button" id="btnCopyDevice">نسخ كود الجهاز</button>
+    </div>
+
+    <div class="field">
+      <label for="fActivation">كود التفعيل</label>
+      <input id="fActivation" type="text" inputmode="text" autocomplete="off" autocapitalize="characters"
+             spellcheck="false" placeholder="XXXXXXXX" maxlength="14">
+    </div>
+    <div class="lock-error" id="lockError" hidden></div>
+    <button class="btn big" type="button" id="btnActivate">تفعيل</button>
+    <a class="lock-wa" id="lockWa" href="#">ابعت كود الجهاز على واتساب</a>
+    <p class="lock-foot">البرنامج محمي بكود تفعيل، والكود بيشتغل على الجهاز ده بس.</p>
+  </div>
+</section>
+
 <!-- ==================== جدول المحاسبة ==================== -->
 <section class="screen" id="screen-ledger">
   <header class="hd">
@@ -259,6 +284,7 @@
 
 <div class="toast" id="toast" hidden></div>
 
+<script src="./activation.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>

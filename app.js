@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION = '2.0.0';
+  const APP_VERSION = '2.1.0';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 
@@ -400,6 +400,118 @@
     toast('تم المسح');
   }
 
+  /* ---------- activation (نفس خوارزمية الأندرويد) ---------- */
+  const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';   // Crockford base32
+  const DEVICE_KEY = 'daftar-device-v1';
+  const LS_SEED = 'daftar-device-seed';
+  const LS_LICENSE = 'daftar-license';
+
+  const norm = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const mod = () => (typeof window !== 'undefined' && window.DaftarActivation) ? window.DaftarActivation : null;
+  // الحماية بتشتغل بس لما المفتاح يكون متحقن في activation.js (isReady)
+  const licenseRequired = () => { const m = mod(); return !!(m && m.isReady && m.isReady()); };
+
+  async function hmac8(message, key) {
+    const enc = new TextEncoder();
+    const ck = await crypto.subtle.importKey('raw', enc.encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const sig = new Uint8Array(await crypto.subtle.sign('HMAC', ck, enc.encode(message)));
+    let out = '';
+    for (let i = 0; i < 8; i++) out += ALPHABET[(sig[i] >> 3) & 0x1F];
+    return out;
+  }
+  const groupCode = (c) => c.slice(0, 4) + '-' + c.slice(4);
+
+  function getSeed() {
+    let seed = '';
+    try { seed = localStorage.getItem(LS_SEED) || ''; } catch (e) {}
+    if (!seed) {
+      seed = (crypto.randomUUID && crypto.randomUUID()) || (Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2));
+      try { localStorage.setItem(LS_SEED, seed); } catch (e) {}
+    }
+    return seed;
+  }
+
+  async function getDeviceCode() {
+    const m = mod();
+    if (m && m.deviceCode) return m.deviceCode(getSeed());
+    const raw = await hmac8(norm(getSeed()), DEVICE_KEY);
+    return 'DFT-' + groupCode(raw);
+  }
+
+  async function expectedActivation(deviceCode) {
+    const m = mod();
+    if (m && m.activationCode) return m.activationCode(deviceCode);
+    return '';
+  }
+
+  function safeEqual(a, b) {
+    if (a.length !== b.length) return false;
+    let r = 0;
+    for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+    return r === 0;
+  }
+
+  async function isActivated() {
+    if (!licenseRequired()) return true;
+    try {
+      const l = JSON.parse(localStorage.getItem(LS_LICENSE) || 'null');
+      if (!l || !l.code) return false;
+      const dev = await getDeviceCode();
+      return norm(l.device) === norm(dev) && norm(l.code).length === 8;
+    } catch (e) { return false; }
+  }
+
+  async function tryActivate(input) {
+    const dev = await getDeviceCode();
+    const expected = await expectedActivation(dev);
+    if (!expected) return { ok: false, reason: 'not_configured' };
+    const clean = norm(input);
+    if (!clean) return { ok: false, reason: 'empty' };
+    if (clean.length !== 8) return { ok: false, reason: 'length' };
+    const m = mod();
+    const ok = (m && m.verify) ? m.verify(dev, clean) : safeEqual(clean, norm(expected));
+    if (ok) {
+      try { localStorage.setItem(LS_LICENSE, JSON.stringify({ code: groupCode(clean), device: dev, at: Date.now() })); } catch (e) {}
+      return { ok: true };
+    }
+    return { ok: false, reason: 'wrong' };
+  }
+
+  async function showLock() {
+    SCREENS.forEach((s) => { const el = $('#screen-' + s); if (el) el.hidden = true; });
+    const lock = $('#screen-lock');
+    lock.hidden = false;
+    const dev = await getDeviceCode();
+    $('#deviceCode').textContent = dev;
+    const msg = 'كود الجهاز بتاع دفتر الشغل (آيفون): ' + dev;
+    $('#lockWa').href = 'https://wa.me/' + (window.DAFTAR_ACTIVATION && window.DAFTAR_ACTIVATION.whatsapp ? window.DAFTAR_ACTIVATION.whatsapp : '201121721805') + '?text=' + encodeURIComponent(msg);
+    $('#fActivation').value = '';
+    $('#lockError').hidden = true;
+
+    $('#btnCopyDevice').onclick = async () => {
+      try { await navigator.clipboard.writeText(dev); toast('تم نسخ كود الجهاز'); }
+      catch (e) { toast('انسخ الكود من فوق'); }
+    };
+    $('#btnActivate').onclick = async () => {
+      const btn = $('#btnActivate');
+      btn.disabled = true;
+      const res = await tryActivate($('#fActivation').value);
+      btn.disabled = false;
+      if (res.ok) {
+        toast('تم التفعيل');
+        lock.hidden = true;
+        show('ledger');
+      } else {
+        const el = $('#lockError');
+        el.textContent = res.reason === 'empty' ? 'اكتب كود التفعيل الأول.'
+          : res.reason === 'length' ? 'كود التفعيل ٨ حروف (زي XXXX-XXXX).'
+          : 'الكود غلط. راجع الكود اللي وصلك واكتبه زي ما هو.';
+        el.hidden = false;
+      }
+    };
+    $('#fActivation').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnActivate').click(); });
+  }
+
   /* ---------- wire ---------- */
   function wire() {
     $('#btnNewTop').addEventListener('click', () => { resetForm(); show('form'); });
@@ -464,7 +576,8 @@
     }
     wire();
     resetForm();
-    show('ledger');
+    if (licenseRequired() && !(await isActivated())) await showLock();
+    else show('ledger');
     registerSW();
     setTimeout(() => {
       const sp = $('#splash');
