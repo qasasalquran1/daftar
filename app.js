@@ -20,6 +20,13 @@
   const todayISO = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
   const fmtDate = (iso) => { if (!iso) return '—'; const p = String(iso).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0].slice(2) : iso; };
   const fmtDateLong = (iso) => { if (!iso) return '—'; const p = String(iso).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : iso; };
+  function waNumber(phone) {
+    let d = String(phone || '').replace(/\D/g, '');
+    if (!d) return '';
+    if (d.indexOf('00') === 0) d = d.slice(2);
+    if (d.charAt(0) === '0') d = '20' + d.slice(1);
+    return d;
+  }
   const uid = () => 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -30,7 +37,7 @@
   }
 
   /* ---------- storage ---------- */
-  const DB_NAME = 'daftar-shoghl', DB_VER = 2;
+  const DB_NAME = 'daftar-shoghl', DB_VER = 3;
   let db = null;
   function openDB() {
     return new Promise((res, rej) => {
@@ -40,6 +47,8 @@
         if (!d.objectStoreNames.contains('records')) d.createObjectStore('records', { keyPath: 'id' });
         if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta', { keyPath: 'k' });
         if (!d.objectStoreNames.contains('networks')) d.createObjectStore('networks', { keyPath: 'id' });
+        if (!d.objectStoreNames.contains('net_clients')) d.createObjectStore('net_clients', { keyPath: 'id' });
+        if (!d.objectStoreNames.contains('net_items')) d.createObjectStore('net_items', { keyPath: 'id' });
       };
       r.onsuccess = () => res(r.result);
       r.onerror = () => rej(r.error);
@@ -49,6 +58,12 @@
   const reqP = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
   const dbAll = () => reqP(store('records').getAll());
   const dbNetworks = () => reqP(store('networks').getAll());
+  const dbClients = () => reqP(store('net_clients').getAll());
+  const dbItems = () => reqP(store('net_items').getAll());
+  const dbPutClient = (c) => reqP(store('net_clients', 'readwrite').put(c));
+  const dbPutItem = (i) => reqP(store('net_items', 'readwrite').put(i));
+  const dbDelClient = (id) => reqP(store('net_clients', 'readwrite').delete(id));
+  const dbDelItem = (id) => reqP(store('net_items', 'readwrite').delete(id));
   const dbPutNet = (n) => reqP(store('networks', 'readwrite').put(n));
   const dbDelNet = (id) => reqP(store('networks', 'readwrite').delete(id));
   const dbPut = (rec) => reqP(store('records', 'readwrite').put(rec));
@@ -61,7 +76,14 @@
   let shop = Object.assign({}, DEFAULT_SHOP);
   let records = [];
   let networks = [];
+  let clients = [];
+  let items = [];
   let netQuery = '';
+  let clientQuery = '';
+  let clientTab = 'table';
+  let currentNetworkId = null;
+  let currentClientId = null;
+  let currentItemId = null;
   let editingId = null;
   let detailId = null;
   let invoiceId = null;
@@ -85,7 +107,7 @@
   }
 
   /* ---------- navigation ---------- */
-  const SCREENS = ['ledger', 'detail', 'form', 'invoice', 'settings', 'networks'];
+  const SCREENS = ['ledger', 'detail', 'form', 'invoice', 'settings', 'networks', 'network', 'client', 'item'];
   let current = 'ledger';
   function show(name) {
     if (SCREENS.indexOf(name) < 0) name = 'ledger';
@@ -94,6 +116,9 @@
     if (name === 'ledger') renderLedger();
     if (name === 'settings') renderSettings();
     if (name === 'networks') renderNetworks();
+    if (name === 'network') renderNetwork();
+    if (name === 'client') renderClient();
+    if (name === 'item') renderItem();
     window.scrollTo(0, 0);
   }
 
@@ -519,19 +544,42 @@
     $('#fActivation').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#btnActivate').click(); });
   }
 
-  /* ---------- networks ---------- */
-  const netName = (n) => String(n && n.name ? n.name : '').trim();
+  /* ---------- الشبكات: شبكة ← عميل ← عنصر ---------- */
+  const netName = (n) => String((n && n.name) || '').trim() || 'بدون اسم';
+  const clientsOf = (netId) => clients.filter((c) => c.networkId === netId);
+  const itemsOf = (clientId) => items.filter((i) => i.clientId === clientId);
+  const netItems = (netId) => items.filter((i) => i.networkId === netId);
+  const sumBy = (arr, k) => arr.reduce((s, x) => s + num(x[k]), 0);
+  const fmtMoney = (n) => money(n) + ' ج.م';
+  const daysBetween = (from, to) => Math.round((new Date(to + 'T00:00:00') - new Date(from + 'T00:00:00')) / 86400000);
+  const isExpired = (d) => !!d && d < todayISO();
 
-  function networkOpsCount(n) {
-    return records.filter((r) => r.networkId === n.id).length;
+  function clientTotals(c) {
+    const its = itemsOf(c.id);
+    const total = sumBy(its, 'price');
+    const paid = sumBy(its, 'paid');
+    const agreed = num(c.agreedPrice);
+    const remaining = agreed > 0 ? Math.max(0, agreed - paid) : Math.max(0, total - paid);
+    const expired = its.filter((i) => isExpired(i.endDate));
+    return {
+      items: its, total: total, paid: paid, agreed: agreed,
+      remaining: remaining, collected: paid,
+      expiredCount: expired.length,
+      expiredTotal: sumBy(expired, 'price'),
+      activeTotal: sumBy(its.filter((i) => !isExpired(i.endDate)), 'price')
+    };
   }
 
+  /* ----- list of networks ----- */
   function renderNetworks() {
     const q = netQuery.trim().toLowerCase();
-    const list = networks
-      .slice()
+    const list = networks.slice()
       .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'))
-      .filter((n) => !q || netName(n).toLowerCase().indexOf(q) >= 0);
+      .filter((n) => {
+        if (!q) return true;
+        if (netName(n).toLowerCase().indexOf(q) >= 0) return true;
+        return clientsOf(n.id).some((c) => (c.name || '').toLowerCase().indexOf(q) >= 0);
+      });
 
     $('#networksSub').textContent = networks.length
       ? (networks.length === 1 ? 'شبكة واحدة' : networks.length === 2 ? 'شبكتين' : networks.length + ' شبكات')
@@ -540,25 +588,47 @@
     const wrap = $('#networksList');
     if (!list.length) {
       wrap.innerHTML = '<div class="net-card" style="cursor:default"><div class="txt"><div class="nm">' +
-        (networks.length ? 'مفيش نتايج للبحث ده' : 'ضيف أول شبكة من الخانة اللي فوق') +
-        '</div><div class="sub">' + (networks.length ? '' : 'اكتب اسمها واضغط «تم»') + '</div></div></div>';
+        (networks.length ? 'مفيش شبكة فيها الكلمة دي' : 'لسه مفيش شبكات') +
+        '</div><div class="sub">' + (networks.length ? 'جرّب كلمة تانية' : 'ضيف أول شبكة من الخانة اللي فوق') + '</div></div></div>';
       return;
     }
     wrap.innerHTML = list.map((n) => {
-      const ops = networkOpsCount(n);
+      const cs = clientsOf(n.id);
+      const its = netItems(n.id);
+      const priced = cs.filter((c) => num(c.agreedPrice) > 0);
+      const totalPrices = priced.length ? sumBy(priced, 'agreedPrice') : null;
       return '<div class="net-card" data-id="' + esc(n.id) + '">' +
         '<div class="ico">ش</div>' +
-        '<div class="txt"><div class="nm">' + esc(netName(n)) + '</div>' +
-        '<div class="sub">' + (ops ? ops + ' عملية' : 'مفيش عمليات') + '</div></div>' +
-        '<button class="del" type="button" data-del="' + esc(n.id) + '">مسح</button>' +
-        '</div>';
+        '<div class="txt">' +
+          '<div class="nm">' + esc(netName(n)) + '</div>' +
+          '<div class="sub">' + cs.length + ' عميل · ' + its.length + ' عنصر</div>' +
+          '<div class="sub">إجمالي الأسعار: ' + (totalPrices === null ? '—' : fmtMoney(totalPrices)) + '</div>' +
+        '</div>' +
+        '<div class="card-btns">' +
+          '<button class="mini-btn" type="button" data-edit="' + esc(n.id) + '">تعديل</button>' +
+          '<button class="mini-btn danger" type="button" data-del="' + esc(n.id) + '">مسح</button>' +
+        '</div>' +
+      '</div>';
     }).join('');
-    $$('#networksList .del').forEach((b) => b.addEventListener('click', async (ev) => {
+
+    $$('#networksList .net-card[data-id]').forEach((el) => el.addEventListener('click', (ev) => {
+      if (ev.target.closest('.card-btns')) return;
+      openNetwork(el.dataset.id);
+    }));
+    $$('#networksList [data-edit]').forEach((b) => b.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const n = networks.find((x) => x.id === b.dataset.edit);
+      if (n) networkForm(n);
+    }));
+    $$('#networksList [data-del]').forEach((b) => b.addEventListener('click', async (ev) => {
       ev.stopPropagation();
       const n = networks.find((x) => x.id === b.dataset.del);
       if (!n) return;
-      const ops = networkOpsCount(n);
-      if (!confirm('تمسح شبكة «' + netName(n) + '»?' + (ops ? ' فيها ' + ops + ' عملية مش هتتمسح.' : ''))) return;
+      const cs = clientsOf(n.id);
+      const its = netItems(n.id);
+      if (!confirm('تمسح شبكة «' + netName(n) + '»؟\nهيتم مسح ' + cs.length + ' عميل و' + its.length + ' عنصر وصورهم.')) return;
+      for (const i of its) await dbDelItem(i.id);
+      for (const c of cs) await dbDelClient(c.id);
       await dbDelNet(n.id);
       await reload();
       renderNetworks();
@@ -570,16 +640,389 @@
     const input = $('#newNetworkName');
     const name = input.value.trim();
     if (!name) { input.focus(); return; }
-    if (networks.some((n) => netName(n).toLowerCase() === name.toLowerCase())) {
-      toast('الشبكة دي موجودة بالفعل');
-      return;
-    }
     const n = { id: 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name, createdAt: Date.now() };
     await dbPutNet(n);
     input.value = '';
     await reload();
-    renderNetworks();
     toast('تمت إضافة الشبكة');
+    openNetwork(n.id);
+  }
+
+  function networkForm(n) {
+    openSheet('تعديل الشبكة', [
+      { key: 'name', label: 'اسم الشبكة', type: 'text', value: (n && n.name) || '', placeholder: 'اسم الشبكة' }
+    ], async (vals) => {
+      if (!vals.name.trim()) { toast('اكتب اسم الشبكة'); return false; }
+      const rec = n ? Object.assign({}, n, { name: vals.name.trim() }) : { id: 'n' + Date.now().toString(36), name: vals.name.trim(), createdAt: Date.now() };
+      await dbPutNet(rec);
+      await reload();
+      if (n) renderNetwork(); else openNetwork(rec.id);
+      toast('تم الحفظ');
+      return true;
+    });
+  }
+
+  /* ----- one network ----- */
+  function openNetwork(id) {
+    const n = networks.find((x) => x.id === id);
+    if (!n) return;
+    currentNetworkId = id;
+    clientQuery = '';
+    show('network');
+  }
+
+  function renderNetwork() {
+    const n = networks.find((x) => x.id === currentNetworkId);
+    if (!n) { show('networks'); return; }
+    const cs = clientsOf(n.id);
+    const its = netItems(n.id);
+    $('#networkTitle').textContent = netName(n);
+    $('#networkSub').textContent = cs.length + ' عميل · ' + its.length + ' عنصر';
+
+    const q = clientQuery.trim().toLowerCase();
+    const list = cs.filter((c) => !q || (c.name || '').toLowerCase().indexOf(q) >= 0 || (c.phone || '').indexOf(q) >= 0);
+    const wrap = $('#clientsList');
+    if (!list.length) {
+      wrap.innerHTML = '<div class="net-card" style="cursor:default"><div class="txt"><div class="nm">' +
+        (cs.length ? 'مفيش عميل بالكلمة دي' : 'لسه مفيش عملاء') + '</div>' +
+        '<div class="sub">' + (cs.length ? '' : 'ضيف أول عميل من الخانة اللي فوق') + '</div></div></div>';
+      return;
+    }
+    wrap.innerHTML = list.map((c) => {
+      const t = clientTotals(c);
+      return '<div class="net-card" data-id="' + esc(c.id) + '">' +
+        '<div class="ico">' + esc((c.name || '؟').trim().charAt(0)) + '</div>' +
+        '<div class="txt">' +
+          '<div class="nm">' + esc(c.name || 'بدون اسم') + '</div>' +
+          '<div class="sub">' + esc(c.phone || 'بدون تليفون') + ' · ' + t.items.length + ' عنصر</div>' +
+          '<div class="sub">السعر: ' + (num(c.agreedPrice) > 0 ? fmtMoney(c.agreedPrice) : '—') + '</div>' +
+        '</div>' +
+        '<div class="card-btns">' +
+          '<button class="mini-btn" type="button" data-edit="' + esc(c.id) + '">تعديل</button>' +
+          '<button class="mini-btn danger" type="button" data-del="' + esc(c.id) + '">مسح</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+
+    $$('#clientsList .net-card[data-id]').forEach((el) => el.addEventListener('click', (ev) => {
+      if (ev.target.closest('.card-btns')) return;
+      openClient(el.dataset.id);
+    }));
+    $$('#clientsList [data-edit]').forEach((b) => b.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const c = clients.find((x) => x.id === b.dataset.edit);
+      if (c) clientForm(c);
+    }));
+    $$('#clientsList [data-del]').forEach((b) => b.addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      const c = clients.find((x) => x.id === b.dataset.del);
+      if (!c) return;
+      const its = itemsOf(c.id);
+      if (!confirm('تمسح العميل «' + (c.name || 'بدون اسم') + '»؟\nهيتم مسح ' + its.length + ' عنصر وصورهم.')) return;
+      for (const i of its) await dbDelItem(i.id);
+      await dbDelClient(c.id);
+      await reload();
+      renderNetwork();
+      toast('تم مسح العميل');
+    }));
+  }
+
+  async function addClient() {
+    const input = $('#newClientName');
+    const name = input.value.trim();
+    if (!name) { input.focus(); return; }
+    const c = {
+      id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      networkId: currentNetworkId, name: name, phone: '', startDate: todayISO(), endDate: '',
+      note: '', agreedPrice: 0, photo: '', createdAt: Date.now()
+    };
+    await dbPutClient(c);
+    input.value = '';
+    await reload();
+    renderNetwork();
+    toast('تمت إضافة العميل');
+  }
+
+  function clientForm(c) {
+    openSheet(c ? 'تعديل العميل' : 'عميل جديد', [
+      { key: 'name', label: 'الاسم', type: 'text', value: c ? c.name : '' },
+      { key: 'phone', label: 'التليفون', type: 'tel', value: c ? c.phone : '' },
+      { key: 'startDate', label: 'تاريخ البداية', type: 'date', value: c ? c.startDate : todayISO() },
+      { key: 'endDate', label: 'تاريخ الانتهاء', type: 'date', value: c ? c.endDate : '' },
+      { key: 'agreedPrice', label: 'السعر المتفق عليه', type: 'number', value: c ? c.agreedPrice : '' },
+      { key: 'note', label: 'ملاحظات', type: 'textarea', value: c ? c.note : '' },
+      { key: 'photo', label: 'صورة', type: 'photo', value: c ? c.photo : '' }
+    ], async (v) => {
+      if (!v.name.trim()) { toast('اكتب اسم العميل'); return false; }
+      const rec = c ? Object.assign({}, c) : {
+        id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        networkId: currentNetworkId, createdAt: Date.now()
+      };
+      rec.name = v.name.trim(); rec.phone = v.phone.trim(); rec.startDate = v.startDate;
+      rec.endDate = v.endDate; rec.agreedPrice = num(v.agreedPrice); rec.note = v.note.trim(); rec.photo = v.photo;
+      await dbPutClient(rec);
+      await reload();
+      renderNetwork();
+      if (c && currentClientId === c.id) renderClient();
+      toast('تم الحفظ');
+      return true;
+    });
+  }
+
+  /* ----- one client ----- */
+  function openClient(id) {
+    currentClientId = id;
+    clientTab = 'table';
+    show('client');
+  }
+
+  function renderClient() {
+    const c = clients.find((x) => x.id === currentClientId);
+    if (!c) { show('network'); return; }
+    const t = clientTotals(c);
+    $('#clientTitle').textContent = c.name || 'بدون اسم';
+    $('#clientSub').textContent = (c.phone ? c.phone + ' · ' : '') + t.items.length + ' عنصر';
+
+    const chips = [];
+    if (c.startDate) chips.push('البداية: ' + fmtDate(c.startDate));
+    if (c.endDate) chips.push('الانتهاء: ' + fmtDate(c.endDate));
+    if (num(c.agreedPrice) > 0) chips.push('السعر: ' + fmtMoney(c.agreedPrice));
+
+    const sortedItems = t.items.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const rows = sortedItems.map((i) => {
+      const due = Math.max(0, num(i.price) - num(i.paid));
+      return '<div class="item-card" data-id="' + esc(i.id) + '">' +
+        '<div><div class="nm">' + esc(i.name || 'بدون اسم') + '</div>' +
+        '<div class="sub">' + (i.endDate ? 'ينتهي ' + fmtDate(i.endDate) : 'مفيش تاريخ') + '</div></div>' +
+        '<div class="amt">' + (due > 0 ? fmtMoney(due) : 'مدفوع') + '</div>' +
+      '</div>';
+    }).join('');
+
+    const scripts = t.items.filter((i) => (i.script || '').trim()).map((i) =>
+      '<div class="script-card" data-id="' + esc(i.id) + '">' +
+        '<div class="nm">' + esc(i.name || 'بدون اسم') + '</div>' +
+        '<div class="txt">' + esc((i.script || '').slice(0, 140)) + '</div>' +
+      '</div>').join('');
+
+    $('#clientBody').innerHTML =
+      '<div class="card">' +
+        (c.photo ? '<img class="client-photo" id="clientPhoto" src="' + c.photo + '" alt="">'
+                 : '<div class="photo-empty">مفيش صورة</div>') +
+        (chips.length ? '<div class="chip-row">' + chips.map((x) => '<span class="chip-info">' + esc(x) + '</span>').join('') + '</div>' : '') +
+        (c.note ? '<p class="muted small" style="margin-top:10px;font-weight:700">' + esc(c.note) + '</p>' : '') +
+        (c.phone ? '<div class="phone-row"><a class="call" href="tel:' + esc(c.phone) + '">اتصال</a>' +
+                   '<a class="wa" href="https://wa.me/' + waNumber(c.phone) + '" target="_blank" rel="noopener">واتساب</a></div>' : '') +
+      '</div>' +
+      '<div class="counters">' +
+        '<div><span>إجمالي</span><strong>' + money(t.total) + '</strong></div>' +
+        '<div><span>لسه فاضل</span><strong>' + money(t.activeTotal) + '</strong></div>' +
+        '<div class="late"><span>عدّى ميعاده</span><strong>' + money(t.expiredTotal) + '</strong></div>' +
+      '</div>' +
+      '<div class="money-bars">' +
+        '<div class="mbar due"><span>متبقي ليك</span><strong>' + fmtMoney(t.remaining) + '</strong></div>' +
+        '<div class="mbar paid"><span>اتحصّل</span><strong>' + fmtMoney(t.collected) + '</strong></div>' +
+      '</div>' +
+      '<div class="tabs2">' +
+        '<button type="button" data-tab="table" class="' + (clientTab === 'table' ? 'active' : '') + '">الجدول</button>' +
+        '<button type="button" data-tab="scripts" class="' + (clientTab === 'scripts' ? 'active' : '') + '">السكريبتات</button>' +
+      '</div>' +
+      '<div id="clientTabBody">' +
+        (clientTab === 'table'
+          ? (rows || '<div class="photo-empty" style="height:80px">لسه مفيش عناصر — ضيف عنصر من تحت</div>')
+          : (scripts || '<div class="photo-empty" style="height:80px">مفيش سكريبتات متسجلة</div>')) +
+      '</div>' +
+      '<button class="btn big" type="button" id="btnAddItem">+ عنصر جديد</button>';
+
+    const photo = $('#clientPhoto');
+    if (photo) photo.addEventListener('click', () => viewPhoto(c.photo));
+    $$('#clientBody [data-tab]').forEach((b) => b.addEventListener('click', () => { clientTab = b.dataset.tab; renderClient(); }));
+    $$('#clientBody .item-card, #clientBody .script-card').forEach((el) => {
+      el.addEventListener('click', () => openItem(el.dataset.id));
+      let timer = null;
+      el.addEventListener('touchstart', () => {
+        timer = setTimeout(async () => {
+          const it = items.find((x) => x.id === el.dataset.id);
+          if (!it) return;
+          if (confirm('تمسح العنصر «' + (it.name || 'بدون اسم') + '»؟')) {
+            await dbDelItem(it.id); await reload(); renderClient(); toast('تم مسح العنصر');
+          }
+        }, 650);
+      }, { passive: true });
+      ['touchend', 'touchmove', 'touchcancel'].forEach((ev) => el.addEventListener(ev, () => clearTimeout(timer), { passive: true }));
+    });
+    $('#btnAddItem').addEventListener('click', () => itemForm(null));
+  }
+
+  /* ----- one item ----- */
+  function openItem(id) { currentItemId = id; show('item'); }
+
+  function renderItem() {
+    const i = items.find((x) => x.id === currentItemId);
+    if (!i) { show('client'); return; }
+    const due = Math.round((num(i.price) - num(i.paid)) * 100) / 100;
+    const extra = due < 0;
+    const waitDays = (i.shootDate && i.endDate) ? daysBetween(i.shootDate, i.endDate) : null;
+    const leftDays = i.endDate ? daysBetween(todayISO(), i.endDate) : null;
+    $('#itemTitle').textContent = i.name || 'بدون اسم';
+    $('#itemSub').textContent = (i.endDate ? 'ينتهي ' + fmtDate(i.endDate) : 'مفيش تاريخ انتهاء');
+
+    const dates = [];
+    if (i.shootDate) dates.push(['تاريخ التصوير', fmtDate(i.shootDate)]);
+    if (i.endDate) dates.push(['تاريخ الانتهاء', fmtDate(i.endDate)]);
+    if (waitDays !== null) dates.push(['مدة الانتظار', waitDays + ' يوم']);
+    if (leftDays !== null) dates.push(['الباقي', leftDays >= 0 ? leftDays + ' يوم' : 'عدّى بـ ' + Math.abs(leftDays) + ' يوم']);
+
+    $('#itemBody').innerHTML =
+      '<div class="card">' +
+        (i.photo ? '<img class="client-photo" id="itemPhoto" src="' + i.photo + '" alt="">'
+                 : '<div class="photo-empty">مفيش صورة</div>') +
+        (i.script ? '<div class="script-full" id="itemScript">' + esc(i.script) + '</div>' : '') +
+        (i.phone ? '<div class="phone-row"><a class="call" href="tel:' + esc(i.phone) + '">اتصال</a>' +
+                   '<a class="wa" href="https://wa.me/' + waNumber(i.phone) + '" target="_blank" rel="noopener">واتساب</a></div>' : '') +
+      '</div>' +
+      '<div class="card rows">' +
+        dates.map((d) => '<div class="row"><span>' + d[0] + '</span><strong>' + d[1] + '</strong></div>').join('') +
+      '</div>' +
+      '<div class="card">' +
+        '<div class="mbar"><span>السعر</span><strong>' + fmtMoney(i.price) + '</strong></div>' +
+        '<div class="mbar"><span>المدفوع</span><strong>' + fmtMoney(i.paid) + '</strong></div>' +
+        '<div class="mbar ' + (extra ? 'paid' : 'due') + '"><span>' + (extra ? 'زيادة' : 'المتبقي') + '</span><strong>' + fmtMoney(Math.abs(due)) + '</strong></div>' +
+      '</div>' +
+      '<button class="btn soft" type="button" id="btnItemScript">ضيف / عدّل السكريبت</button>' +
+      '<button class="btn danger" type="button" id="btnItemDelete">مسح العنصر</button>';
+
+    const photo = $('#itemPhoto');
+    if (photo) photo.addEventListener('click', () => viewPhoto(i.photo));
+    const sc = $('#itemScript');
+    if (sc) sc.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(i.script || ''); toast('تم نسخ السكريبت'); } catch (e) { toast('مش قادر أنسخ'); }
+    });
+    $('#btnItemScript').addEventListener('click', () => itemForm(i));
+    $('#btnItemDelete').addEventListener('click', async () => {
+      if (!confirm('تمسح العنصر «' + (i.name || 'بدون اسم') + '»؟')) return;
+      await dbDelItem(i.id);
+      await reload();
+      show('client');
+      toast('تم مسح العنصر');
+    });
+  }
+
+  function itemForm(i) {
+    const parent = clients.find((c) => c.id === currentClientId) || {};
+    openSheet(i ? 'تعديل العنصر' : 'عنصر جديد', [
+      { key: 'name', label: 'الاسم المختصر', type: 'text', value: i ? i.name : '' },
+      { key: 'shootDate', label: 'تاريخ التصوير', type: 'date', value: i ? i.shootDate : todayISO() },
+      { key: 'endDate', label: 'تاريخ الانتهاء', type: 'date', value: i ? i.endDate : '' },
+      { key: 'phone', label: 'تليفون العميل', type: 'tel', value: i ? i.phone : (parent.phone || '') },
+      { key: 'price', label: 'السعر', type: 'number', value: i ? i.price : '' },
+      { key: 'paid', label: 'المدفوع', type: 'number', value: i ? i.paid : '' },
+      { key: 'script', label: 'السكريبت', type: 'textarea', value: i ? i.script : '' },
+      { key: 'photo', label: 'صورة', type: 'photo', value: i ? i.photo : '' }
+    ], async (v) => {
+      if (!v.name.trim()) { toast('اكتب اسم العنصر'); return false; }
+      const rec = i ? Object.assign({}, i) : {
+        id: 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        clientId: currentClientId, networkId: currentNetworkId, createdAt: Date.now()
+      };
+      rec.name = v.name.trim(); rec.shootDate = v.shootDate; rec.endDate = v.endDate;
+      rec.phone = v.phone.trim(); rec.price = num(v.price); rec.paid = num(v.paid);
+      rec.script = v.script; rec.photo = v.photo;
+      if (!rec.networkId) rec.networkId = parent.networkId || currentNetworkId;
+      await dbPutItem(rec);
+      await reload();
+      renderClient();
+      if (i) renderItem();
+      toast('تم الحفظ');
+      return true;
+    });
+  }
+
+  /* ----- generic form sheet ----- */
+  function openSheet(title, fields, onSave) {
+    $('#sheetTitle').textContent = title;
+    const wrap = $('#sheetFields');
+    wrap.innerHTML = fields.map((f, idx) => {
+      if (f.type === 'textarea') {
+        return '<div class="field"><label>' + esc(f.label) + '</label><textarea rows="3" data-f="' + idx + '">' + esc(f.value || '') + '</textarea></div>';
+      }
+      if (f.type === 'photo') {
+        return '<div class="field"><label>' + esc(f.label) + '</label><div class="photo-pick">' +
+          '<img id="pickPrev" src="' + (f.value || '') + '" alt="" style="' + (f.value ? '' : 'display:none') + '">' +
+          '<button type="button" id="pickBtn">' + (f.value ? 'تغيير الصورة' : 'اختار صورة') + '</button>' +
+          '<button type="button" id="pickClear" style="background:#FDECEC;color:#C62828;' + (f.value ? '' : 'display:none') + '">مسح</button>' +
+          '<input type="file" id="pickFile" accept="image/*" capture="environment" hidden>' +
+          '</div></div>';
+      }
+      return '<div class="field"><label>' + esc(f.label) + '</label><input type="' + f.type + '" data-f="' + idx +
+        '" value="' + esc(f.value == null ? '' : f.value) + '"' + (f.type === 'number' ? ' inputmode="decimal" step="0.01"' : '') + '></div>';
+    }).join('');
+
+    let photoValue = (fields.find((f) => f.type === 'photo') || {}).value || '';
+
+    const readVals = () => {
+      const out = {};
+      fields.forEach((f, idx) => {
+        if (f.type === 'photo') { out[f.key] = photoValue; return; }
+        const el = wrap.querySelector('[data-f="' + idx + '"]');
+        out[f.key] = el ? el.value : '';
+      });
+      return out;
+    };
+
+    const pickBtn = $('#pickBtn');
+    if (pickBtn) {
+      pickBtn.addEventListener('click', () => $('#pickFile').click());
+      $('#pickClear').addEventListener('click', () => {
+        photoValue = '';
+        $('#pickPrev').style.display = 'none';
+        $('#pickClear').style.display = 'none';
+      });
+      $('#pickFile').addEventListener('change', async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        photoValue = await shrinkImage(file, 1100, 0.72);
+        $('#pickPrev').src = photoValue;
+        $('#pickPrev').style.display = 'block';
+        $('#pickClear').style.display = '';
+      });
+    }
+
+    const close = () => { $('#formSheet').hidden = true; };
+    $('#sheetCancel').onclick = close;
+    $('#sheetSave').onclick = async () => {
+      const ok = await onSave(readVals());
+      if (ok !== false) close();
+    };
+    $('#formSheet').hidden = false;
+  }
+
+  function shrinkImage(file, maxSide, quality) {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          let w = img.width, h = img.height;
+          const scale = Math.min(1, maxSide / Math.max(w, h));
+          w = Math.round(w * scale); h = Math.round(h * scale);
+          const canvas = document.createElement('canvas');
+          canvas.width = w; canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          try { resolve(canvas.toDataURL('image/jpeg', quality)); }
+          catch (e) { resolve(String(reader.result)); }
+        };
+        img.onerror = () => resolve(String(reader.result));
+        img.src = String(reader.result);
+      };
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function viewPhoto(src) {
+    if (!src) return;
+    $('#photoViewImg').src = src;
+    $('#photoView').hidden = false;
   }
 
   /* ---------- wire ---------- */
@@ -590,6 +1033,23 @@
     $('#btnNetSettings').addEventListener('click', () => show('settings'));
     $('#networkSearch').addEventListener('input', (e) => { netQuery = e.target.value; renderNetworks(); });
     $('#btnAddNetwork').addEventListener('click', addNetwork);
+    $('#btnAddClient').addEventListener('click', addClient);
+    $('#clientSearch').addEventListener('input', (e) => { clientQuery = e.target.value; renderNetwork(); });
+    $('#newClientName').addEventListener('keydown', (e) => { if (e.key === 'Enter') addClient(); });
+    $('#btnEditNetwork').addEventListener('click', () => {
+      const n = networks.find((x) => x.id === currentNetworkId);
+      if (n) networkForm(n);
+    });
+    $('#btnEditClient').addEventListener('click', () => {
+      const c = clients.find((x) => x.id === currentClientId);
+      if (c) clientForm(c);
+    });
+    $('#btnEditItem').addEventListener('click', () => {
+      const i = items.find((x) => x.id === currentItemId);
+      if (i) itemForm(i);
+    });
+    $('#photoView').addEventListener('click', () => { $('#photoView').hidden = true; });
+    $('#formSheet').addEventListener('click', (e) => { if (e.target === $('#formSheet')) $('#formSheet').hidden = true; });
     $('#newNetworkName').addEventListener('keydown', (e) => { if (e.key === 'Enter') addNetwork(); });
     $('#btnCloseSettings').addEventListener('click', () => show('ledger'));
     $('#ledgerSearch').addEventListener('input', (e) => { query = e.target.value; renderLedger(); });
@@ -637,6 +1097,8 @@
   async function reload() {
     records = await dbAll();
     try { networks = await dbNetworks(); } catch (e) { networks = []; }
+    try { clients = await dbClients(); } catch (e) { clients = []; }
+    try { items = await dbItems(); } catch (e) { items = []; }
     const s = await metaGet('shop');
     if (s) shop = Object.assign({}, DEFAULT_SHOP, s);
     applyShopColor(shop.color);

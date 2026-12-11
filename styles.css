@@ -287,3 +287,61 @@ h1,h2{margin:0}
   background:var(--red-soft);border:0;color:var(--red);border-radius:10px;padding:8px 12px;
   font-weight:900;font-size:.82rem;cursor:pointer;
 }
+
+/* ---------- tree screens ---------- */
+.chip-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.chip-info{background:#F1F6F3;border-radius:999px;padding:6px 12px;font-size:.78rem;font-weight:800;color:#3A4A42}
+.chip-info.warn{background:var(--red-soft);color:var(--red)}
+.client-photo{width:100%;max-height:230px;object-fit:cover;border-radius:16px;display:block;cursor:zoom-in}
+.photo-empty{
+  width:100%;height:120px;border-radius:16px;background:#F1F6F3;display:grid;place-items:center;
+  color:#8FA79A;font-weight:800;font-size:.85rem;border:1.5px dashed #CFDDD4;
+}
+.money-bars{display:flex;flex-direction:column;gap:8px;margin:12px 0}
+.mbar{background:#F1F6F3;border-radius:14px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center}
+.mbar span{font-size:.85rem;font-weight:800;color:var(--ink-2)}
+.mbar strong{font-size:1.05rem;font-weight:900}
+.mbar.due strong{color:var(--red)}
+.mbar.paid strong{color:var(--primary-2)}
+.counters{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:12px 0}
+.counters>div{background:#F1F6F3;border-radius:14px;padding:10px 6px;text-align:center}
+.counters span{display:block;font-size:.68rem;color:var(--ink-2);font-weight:800}
+.counters strong{font-size:.92rem;font-weight:900}
+.counters .late strong{color:var(--red)}
+.tabs2{display:flex;gap:8px;margin:14px 0 10px}
+.tabs2 button{flex:1;background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:10px;font-weight:900;color:var(--ink-2);cursor:pointer}
+.tabs2 button.active{background:var(--dark);border-color:var(--dark);color:#fff}
+.item-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:center;cursor:pointer;margin-bottom:9px}
+.item-card .nm{font-weight:900;font-size:.95rem}
+.item-card .sub{font-size:.75rem;color:var(--ink-2);font-weight:700}
+.item-card .amt{margin-inline-start:auto;font-weight:900;font-size:.9rem;white-space:nowrap}
+.script-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:9px;cursor:pointer}
+.script-card .nm{font-weight:900;font-size:.92rem;margin-bottom:4px}
+.script-card .txt{font-size:.82rem;color:#3A4A42;font-weight:600;max-height:64px;overflow:hidden}
+.script-full{white-space:pre-wrap;font-size:.92rem;font-weight:600;line-height:1.7;background:#F7FAF8;border-radius:12px;padding:12px;margin-top:8px}
+.item-photos{display:flex;gap:8px;overflow-x:auto;margin-top:10px}
+.item-photos img{width:110px;height:110px;object-fit:cover;border-radius:12px;cursor:zoom-in}
+.phone-row{display:flex;gap:8px;margin-top:10px}
+.phone-row a{flex:1;text-align:center;text-decoration:none;padding:12px;border-radius:12px;font-weight:900;font-size:.9rem}
+.phone-row .call{background:#EAF3EE;color:var(--dark)}
+.phone-row .wa{background:#E4F6EA;color:#127C43}
+
+/* ---------- form sheet ---------- */
+.sheet{position:fixed;inset:0;z-index:200;background:rgba(15,30,22,.45);display:flex;align-items:flex-end}
+.sheet[hidden]{display:none}
+.sheet-card{background:#fff;width:100%;max-width:640px;margin:0 auto;border-radius:22px 22px 0 0;
+  padding:18px 16px calc(18px + var(--safe-b));max-height:92vh;overflow-y:auto}
+.sheet-card .field{margin-bottom:12px}
+.photo-pick{display:flex;align-items:center;gap:10px}
+.photo-pick img{width:64px;height:64px;border-radius:12px;object-fit:cover}
+.photo-pick button{background:#EAF3EE;color:var(--dark);border:0;border-radius:12px;padding:11px 14px;font-weight:900;cursor:pointer}
+
+/* ---------- photo viewer ---------- */
+.photo-view{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.9);display:grid;place-items:center;padding:16px}
+.photo-view[hidden]{display:none}
+.photo-view img{max-width:100%;max-height:92vh;border-radius:10px}
+
+/* ---------- card action buttons ---------- */
+.card-btns{display:flex;flex-direction:column;gap:6px;flex:0 0 auto}
+.mini-btn{background:#EAF3EE;border:0;color:var(--dark);border-radius:10px;padding:7px 12px;font-weight:900;font-size:.78rem;cursor:pointer}
+.mini-btn.danger{background:var(--red-soft);color:var(--red)}
