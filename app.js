@@ -532,7 +532,7 @@
       if (res.ok) {
         toast('تم التفعيل');
         lock.hidden = true;
-        show('ledger');
+        afterAuth();
       } else {
         const el = $('#lockError');
         el.textContent = res.reason === 'empty' ? 'اكتب كود التفعيل الأول.'
@@ -996,26 +996,53 @@
     $('#formSheet').hidden = false;
   }
 
-  function shrinkImage(file, maxSide, quality) {
-    return new Promise((resolve) => {
+  function drawToJpeg(source, sw, sh, maxSide, quality) {
+    let w = sw, h = sh;
+    const scale = Math.min(1, maxSide / Math.max(w, h));
+    w = Math.max(1, Math.round(w * scale));
+    h = Math.max(1, Math.round(h * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    canvas.getContext('2d').drawImage(source, 0, 0, w, h);
+    return canvas.toDataURL('image/jpeg', quality);
+  }
+
+  async function shrinkImage(file, maxSide, quality) {
+    try {
+      if (window.createImageBitmap) {
+        const bmp = await createImageBitmap(file);
+        const out = drawToJpeg(bmp, bmp.width, bmp.height, maxSide, quality);
+        if (bmp.close) bmp.close();
+        if (out && out.indexOf(',') > 0) return out;
+      }
+    } catch (e) {}
+    const viaReader = await new Promise((resolve) => {
       const reader = new FileReader();
       reader.onload = () => {
         const img = new Image();
         img.onload = () => {
-          let w = img.width, h = img.height;
-          const scale = Math.min(1, maxSide / Math.max(w, h));
-          w = Math.round(w * scale); h = Math.round(h * scale);
-          const canvas = document.createElement('canvas');
-          canvas.width = w; canvas.height = h;
-          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-          try { resolve(canvas.toDataURL('image/jpeg', quality)); }
-          catch (e) { resolve(String(reader.result)); }
+          try { resolve(drawToJpeg(img, img.width, img.height, maxSide, quality)); }
+          catch (e) { resolve(''); }
         };
-        img.onerror = () => resolve(String(reader.result));
+        img.onerror = () => resolve('');
         img.src = String(reader.result);
       };
       reader.onerror = () => resolve('');
       reader.readAsDataURL(file);
+    });
+    if (viaReader && viaReader.indexOf(',') > 0) return viaReader;
+    return await new Promise((resolve) => {
+      let url = '';
+      try { url = URL.createObjectURL(file); } catch (e) { resolve(''); return; }
+      const img = new Image();
+      img.onload = () => {
+        let out = '';
+        try { out = drawToJpeg(img, img.width, img.height, maxSide, quality); } catch (e) {}
+        URL.revokeObjectURL(url);
+        resolve(out && out.indexOf(',') > 0 ? out : '');
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(''); };
+      img.src = url;
     });
   }
 
@@ -1023,6 +1050,107 @@
     if (!src) return;
     $('#photoViewImg').src = src;
     $('#photoView').hidden = false;
+  }
+
+  /* ---------- welcome ---------- */
+  const LS_WELCOME = 'daftar-welcome';
+
+  function showWelcome() {
+    SCREENS.forEach((s) => { const el = $('#screen-' + s); if (el) el.hidden = true; });
+    $('#screen-welcome').hidden = false;
+    $('#btnWelcomeStart').onclick = () => {
+      try { localStorage.setItem(LS_WELCOME, '1'); } catch (e) {}
+      $('#screen-welcome').hidden = true;
+      show('ledger');
+    };
+  }
+
+  function welcomeSeen() {
+    try { return localStorage.getItem(LS_WELCOME) === '1'; } catch (e) { return true; }
+  }
+
+  function afterAuth() {
+    if (!welcomeSeen()) showWelcome();
+    else show('ledger');
+  }
+
+  /* ---------- قراءة الفاتورة بالكاميرا (Gemini) ---------- */
+  const GEMINI_PROMPT = 'اقرأ صورة الفاتورة دي وارجع JSON بس من غير أي كلام تاني، بالمفاتيح دي بالظبط: '
+    + '{"name": اسم العميل, "date": "YYYY-MM-DD", "product": وصف البند, "price": رقم صحيح بالجنيه, "paid": المدفوع أو 0}. '
+    + 'لو حاجة مش واضحة سيبها فاضية أو صفر، ومتخترعش أرقام.';
+
+  const geminiReady = () => {
+    const g = window.DAFTAR_GEMINI;
+    return !!(g && typeof g.ready === 'function' && g.ready());
+  };
+
+  async function callGemini(g, b64, attempt) {
+    const body = {
+      contents: [{ parts: [{ text: GEMINI_PROMPT }, { inline_data: { mime_type: 'image/jpeg', data: b64 } }] }],
+      generationConfig: { temperature: 0, responseMimeType: 'application/json' }
+    };
+    const url = g.endpoint + g.model + ':generateContent?key=' + encodeURIComponent(g.key);
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    if ((res.status === 429 || res.status === 503) && !attempt) {
+      await new Promise((r) => setTimeout(r, 1000));
+      return callGemini(g, b64, 1);
+    }
+    if (!res.ok) throw new Error('http ' + res.status);
+    const data = await res.json();
+    const parts = (((data.candidates || [])[0] || {}).content || {}).parts || [];
+    const text = parts.length ? (parts[0].text || '') : '';
+    const clean = String(text).replace(/```json/gi, '').replace(/```/g, '').trim();
+    let obj;
+    try { obj = JSON.parse(clean); } catch (e) { throw new Error('not-json'); }
+    if (!obj || typeof obj !== 'object') throw new Error('not-json');
+    return obj;
+  }
+
+  function applyScanned(obj) {
+    const name = String(obj.name || '').trim();
+    const product = String(obj.product || '').trim();
+    const price = num(obj.price);
+    const paid = num(obj.paid);
+    let date = String(obj.date || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) date = '';
+
+    if (name) $('#fName').value = name;
+    if (date) $('#fDate').value = date;
+    const rows = $$('#itemsWrap .item-row');
+    if (rows.length) {
+      const row = rows[0];
+      if (product) { const d = $('.it-desc', row); d.value = product; }
+      if (price > 0) { const p = $('.it-price', row); p.value = price; }
+      const q = $('.it-qty', row); if (!num(q.value)) q.value = 1;
+    }
+    if (paid > 0) $('#fPaid').value = paid;
+    updateTotals();
+    toast('تم قراءة الفاتورة — راجع البيانات');
+  }
+
+  async function scanInvoice(file) {
+    if (!file) return;
+    const g = window.DAFTAR_GEMINI;
+    if (!geminiReady()) { toast('قراءة الفواتير مش متاحة دلوقتي'); return; }
+    const btn = $('#btnScanInvoice');
+    btn.disabled = true;
+    try {
+      const dataUrl = await shrinkImage(file, 1400, 0.8);
+      const b64 = String(dataUrl).split(',')[1] || '';
+      if (!b64) throw new Error('no-image');
+      const obj = await callGemini(g, b64, 0);
+      applyScanned(obj);
+    } catch (err) {
+      toast('الخدمة مشغولة دلوقتي');
+    } finally {
+      btn.disabled = false;
+      const inp = $('#scanFile');
+      if (inp) inp.value = '';
+    }
   }
 
   /* ---------- wire ---------- */
@@ -1058,6 +1186,11 @@
     $('#btnFormSave').addEventListener('click', saveForm);
     $('#recordForm').addEventListener('submit', saveForm);
     $('#btnAddItem').addEventListener('click', () => addItemRow({ desc: '', qty: 1, price: '' }));
+    $('#btnScanInvoice').addEventListener('click', () => $('#scanFile').click());
+    $('#scanFile').addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) scanInvoice(f);
+    });
     $('#fPaid').addEventListener('input', updateTotals);
     $('#btnDetailEdit').addEventListener('click', () => {
       const r = records.find((x) => x.id === detailId);
@@ -1115,7 +1248,7 @@
     wire();
     resetForm();
     if (licenseRequired() && !(await isActivated())) await showLock();
-    else show('ledger');
+    else afterAuth();
     registerSW();
     setTimeout(() => {
       const sp = $('#splash');

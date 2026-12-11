@@ -24,6 +24,22 @@
   <div class="splash-sub">دفترك في جيبك، من غير نت</div>
 </div>
 
+<!-- ==================== شاشة الترحيب ==================== -->
+<section class="screen lock" id="screen-welcome" hidden>
+  <div class="lock-card">
+    <img src="./icon-192.png" width="86" height="86" alt="" class="lock-logo">
+    <h1 class="lock-title">أهلاً بيك في دفتر الشغل</h1>
+    <p class="lock-sub">دفترك في جيبك — من غير نت، وكل بياناتك على جهازك.</p>
+    <div class="welcome-list">
+      <div><strong>سجّل كل عميل وعملية</strong><span>الاسم، البنود، المدفوع، والمتبقي بيتحسب لوحده.</span></div>
+      <div><strong>فاتورة جاهزة للطباعة</strong><span>اطبعها أو ابعتها واتساب أو احفظها PDF.</span></div>
+      <div><strong>الشبكات والعملاء والعناصر</strong><span>شجرة كاملة بالصور والسكريبتات والتواريخ.</span></div>
+      <div><strong>نسخة احتياطية</strong><span>صدّر بياناتك في أي وقت واسترجعها على أي جهاز.</span></div>
+    </div>
+    <button class="btn big" type="button" id="btnWelcomeStart">يلا نبدأ</button>
+  </div>
+</section>
+
 <!-- ==================== شاشة التفعيل ==================== -->
 <section class="screen lock" id="screen-lock" hidden>
   <div class="lock-card">
@@ -201,6 +217,12 @@
         <input id="fDate" type="date">
       </div>
 
+      <button class="btn scan" type="button" id="btnScanInvoice">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.2l1-1.6h6.6l1 1.6h1.2A2.5 2.5 0 0 1 19 8.5v8A2.5 2.5 0 0 1 16.5 19h-11A2.5 2.5 0 0 1 3 16.5z"/><circle cx="11" cy="12.5" r="3.2"/></svg>
+        اقرأ فاتورة بالكاميرا
+      </button>
+      <input type="file" id="scanFile" accept="image/*" capture="environment" hidden>
+
       <div class="items-head">
         <span>البنود</span>
         <button class="link-add" type="button" id="btnAddItem">+ ضيف بند</button>
@@ -375,6 +397,7 @@
 <div class="toast" id="toast" hidden></div>
 
 <script src="./activation.js"></script>
+<script src="./gemini.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>

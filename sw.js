@@ -1,7 +1,7 @@
 /* دفتر الشغل — service worker: offline-first */
-const CACHE = 'daftar-shoghl-v2.3.0';
+const CACHE = 'daftar-shoghl-v2.4.0';
 const ASSETS = [
-  './', './index.html', './styles.css', './app.js', './activation.js', './manifest.json',
+  './', './index.html', './styles.css', './app.js', './activation.js', './gemini.js', './manifest.json',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png',
   './fonts/cairo-arabic.woff2', './fonts/cairo-latin.woff2'
 ];
