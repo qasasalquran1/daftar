@@ -1088,7 +1088,7 @@
     const res = await fetch(g.worker, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ image: b64, mime: 'image/jpeg' })
+      body: JSON.stringify({ image: b64, mime: 'image/jpeg', mimeType: 'image/jpeg' })
     });
     if ((res.status === 429 || res.status === 503) && !attempt) {
       await new Promise((r) => setTimeout(r, 1200));
@@ -1101,6 +1101,10 @@
   }
 
   function applyScanned(obj) {
+    if (Array.isArray(obj.items) && obj.items.length && !obj.product) {
+      const it = obj.items[0];
+      obj = Object.assign({}, obj, { product: it.name || it.product || '', price: it.price || obj.price });
+    }
     const name = String(obj.name || '').trim();
     const product = String(obj.product || '').trim();
     const price = num(obj.price);
